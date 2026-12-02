@@ -15,6 +15,8 @@ import {
   membershipDropToPlacement,
   applyRowDrop,
   idsToOrderItems,
+  getSupersetPartnerIds,
+  createSuperset,
 } from './exerciseOrder.js'
 
 // Ejercicios de un bloque: `superset_group` null = individual.
@@ -668,5 +670,45 @@ describe('idsToOrderItems', () => {
 
   it('keeps null as null (nothing to write)', () => {
     expect(idsToOrderItems(null)).toBeNull()
+  })
+})
+
+describe('getSupersetPartnerIds', () => {
+  it('ofrece los otros individuales del bloque, en orden', () => {
+    expect(getSupersetPartnerIds(blockWithRun, 4)).toEqual([1])
+    expect(getSupersetPartnerIds([ex(1, 1), ex(2, 2), ex(3, 3)], 2)).toEqual([1, 3])
+  })
+
+  it('un miembro de un superset no tiene con quién crear otro', () => {
+    expect(getSupersetPartnerIds(blockWithRun, 2)).toEqual([])
+  })
+
+  it('sin otro individual, o con un id que no está, no hay nada', () => {
+    expect(getSupersetPartnerIds([ex(1, 1), ex(2, 2, 1), ex(3, 3, 1)], 1)).toEqual([])
+    expect(getSupersetPartnerIds(blockWithRun, 99)).toEqual([])
+    expect(getSupersetPartnerIds([], 1)).toEqual([])
+  })
+})
+
+describe('createSuperset', () => {
+  it('lleva al compañero justo detrás y les da el grupo a los dos', () => {
+    // A(1) · B+C(g1) · D(4): A con D → A · D · B+C
+    expect(createSuperset(blockWithRun, 1, 4, 2)).toEqual(items([1, 2], [4, 2], 2, 3))
+  })
+
+  it('el compañero que va antes también se coloca detrás', () => {
+    expect(createSuperset([ex(1, 1), ex(2, 2), ex(3, 3)], 3, 1, 1)).toEqual(items(2, [3, 1], [1, 1]))
+  })
+
+  it('ya contiguos: solo cambia el grupo', () => {
+    expect(createSuperset([ex(1, 1), ex(2, 2)], 1, 2, 1)).toEqual(items([1, 1], [2, 1]))
+  })
+
+  it('rechaza miembros de un superset, el mismo ejercicio, ids ajenos o sin grupo', () => {
+    expect(createSuperset(blockWithRun, 1, 2, 2)).toBeNull()
+    expect(createSuperset(blockWithRun, 2, 1, 2)).toBeNull()
+    expect(createSuperset(blockWithRun, 1, 1, 2)).toBeNull()
+    expect(createSuperset(blockWithRun, 1, 99, 2)).toBeNull()
+    expect(createSuperset(blockWithRun, 1, 4, null)).toBeNull()
   })
 })

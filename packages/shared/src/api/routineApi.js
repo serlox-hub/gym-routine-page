@@ -25,6 +25,7 @@ export {
   updateRoutineExercise,
   reorderRoutineExercises,
   setRoutineExerciseSupersetGroup,
+  applySessionSupersetChange,
   addExerciseToDay,
   duplicateRoutineExercise,
   duplicateRoutineDay,

@@ -9,10 +9,12 @@ import {
   deleteSessionExercise,
   reorderSessionExercises,
 } from '../api/workoutApi.js'
+import { applySessionSupersetChange } from '../api/routineApi.js'
 import { useWorkoutStore } from './_stores.js'
 import { localizeExercisesInList } from '../lib/exerciseUtils.js'
 import { applyExerciseOrder } from '../lib/routineDayLayout.js'
 import { buildReplaceSessionExerciseFields, pickSessionExerciseFields } from '../lib/sessionExerciseUtils.js'
+import { getSessionSupersetChange, mapSupersetChangeToRoutine } from '../lib/sessionSupersetSync.js'
 import { resolveTrackedFields } from '../lib/measurementFields.js'
 import { getNotifier } from '../notifications.js'
 import { t } from '../i18n/index.js'
@@ -317,4 +319,60 @@ export function useReorderSessionExercises() {
       queryClient.invalidateQueries({ queryKey })
     },
   })
+}
+
+// Carries a superset change of the session over to its routine day (the "in the routine too"
+// answer). The session is already written by then, so a failure only leaves the routine behind,
+// and the answer is a toast: the question modal is already closed.
+export function useApplySessionSupersetChange() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (routineChange) => applySessionSupersetChange(routineChange),
+    onError: () => {
+      getNotifier()?.show(t('workout:exercise.supersetRoutineFailed'), 'error')
+    },
+    onSettled: () => {
+      invalidateRoutineExerciseCaches(queryClient)
+    },
+  })
+}
+
+/**
+ * The session's reorder (drag, position menu, leaving or creating a superset), which also asks
+ * whether a SUPERSET change goes to the routine too. It asks only when the routine can get the
+ * change as made (`mapSupersetChangeToRoutine`: a routine session, every exercise involved with
+ * its routine row), and only once the session write succeeded: asked earlier, a failed session
+ * write would leave the routine with a superset the workout no longer shows.
+ *
+ * @param {Array} flatExercises - The session as `transformSessionExercises` gives it
+ */
+export function useSessionExerciseReorder(flatExercises) {
+  const reorder = useReorderSessionExercises()
+  const applyToRoutine = useApplySessionSupersetChange()
+  const [pendingRoutineChange, setPendingRoutineChange] = useState(null)
+
+  // The list is disabled while a reorder is in flight, so there is never a second `mutate` whose
+  // callback would replace this one's (TanStack runs only the last call's).
+  const submit = (items) => {
+    const routineChange = mapSupersetChangeToRoutine(getSessionSupersetChange(flatExercises, items), flatExercises)
+    reorder.mutate(items, {
+      onSuccess: () => {
+        if (routineChange) setPendingRoutineChange(routineChange)
+      },
+    })
+  }
+
+  const chooseScope = (alsoRoutine) => {
+    if (alsoRoutine && pendingRoutineChange) applyToRoutine.mutate(pendingRoutineChange)
+    setPendingRoutineChange(null)
+  }
+
+  return {
+    submit,
+    isPending: reorder.isPending,
+    isAskingScope: pendingRoutineChange != null,
+    chooseScope,
+    dismissScope: () => setPendingRoutineChange(null),
+  }
 }

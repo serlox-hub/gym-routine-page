@@ -26,6 +26,10 @@ vi.mock('../api/workoutApi.js', () => ({
   reorderSessionExercises: vi.fn(),
 }))
 
+vi.mock('../api/routineApi.js', () => ({
+  applySessionSupersetChange: vi.fn(),
+}))
+
 vi.mock('../notifications.js', () => {
   const show = vi.fn()
   return {
@@ -43,6 +47,7 @@ import {
   updateSessionExerciseFields,
   replaceSessionExercise,
 } from '../api/workoutApi.js'
+import { applySessionSupersetChange } from '../api/routineApi.js'
 import * as notificationsMock from '../notifications.js'
 import { useWorkoutStore } from './_stores.js'
 import { QUERY_KEYS } from '../lib/constants.js'
@@ -57,6 +62,7 @@ import {
   useReorderSessionExercises,
   useUpdateSessionExerciseFields,
   useReplaceSessionExercise,
+  useSessionExerciseReorder,
 } from './useSessionExercises.js'
 
 function createWrapperWithClient() {
@@ -869,5 +875,84 @@ describe('useReplaceSessionExercise', () => {
 
     expect(replaceSessionExercise).not.toHaveBeenCalled()
     await waitFor(() => expect(notificationsMock._notifierShow).toHaveBeenCalledWith(expect.any(String), 'error'))
+  })
+})
+
+describe('useSessionExerciseReorder', () => {
+  // A routine session: 1 · 2 · 3, each with its routine row (id × 10).
+  const flat = [1, 2, 3].map(id => ({
+    id, sort_order: id, superset_group: null, routine_exercise_id: id * 10, is_extra: false, isWarmup: false,
+  }))
+  const makeSuperset = [{ id: 1, supersetGroup: 1 }, { id: 3, supersetGroup: 1 }, { id: 2 }]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('asks after the session write when a superset changed, and carries it to the routine on "also"', async () => {
+    reorderSessionExercises.mockResolvedValueOnce(undefined)
+    applySessionSupersetChange.mockResolvedValueOnce({ dayId: 7 })
+    const { result } = renderHook(() => useSessionExerciseReorder(flat), { wrapper: createWrapper() })
+
+    act(() => { result.current.submit(makeSuperset) })
+    expect(result.current.isAskingScope).toBe(false)
+    await waitFor(() => expect(result.current.isAskingScope).toBe(true))
+    expect(reorderSessionExercises).toHaveBeenCalledWith(makeSuperset)
+
+    act(() => { result.current.chooseScope(true) })
+    expect(result.current.isAskingScope).toBe(false)
+    await waitFor(() => expect(applySessionSupersetChange).toHaveBeenCalledWith({ runs: [[10, 30]], leavers: [] }))
+  })
+
+  it('"just today" closes the question without touching the routine', async () => {
+    reorderSessionExercises.mockResolvedValueOnce(undefined)
+    const { result } = renderHook(() => useSessionExerciseReorder(flat), { wrapper: createWrapper() })
+
+    act(() => { result.current.submit(makeSuperset) })
+    await waitFor(() => expect(result.current.isAskingScope).toBe(true))
+    act(() => { result.current.chooseScope(false) })
+
+    expect(result.current.isAskingScope).toBe(false)
+    expect(applySessionSupersetChange).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when no superset changed', async () => {
+    reorderSessionExercises.mockResolvedValueOnce(undefined)
+    const { result } = renderHook(() => useSessionExerciseReorder(flat), { wrapper: createWrapper() })
+
+    await act(async () => { result.current.submit([{ id: 2 }, { id: 1 }, { id: 3 }]) })
+    await waitFor(() => expect(reorderSessionExercises).toHaveBeenCalled())
+    expect(result.current.isAskingScope).toBe(false)
+  })
+
+  it('does not ask in a session without routine rows (free workout, extras)', async () => {
+    reorderSessionExercises.mockResolvedValueOnce(undefined)
+    const free = flat.map(row => ({ ...row, routine_exercise_id: null, is_extra: true }))
+    const { result } = renderHook(() => useSessionExerciseReorder(free), { wrapper: createWrapper() })
+
+    await act(async () => { result.current.submit(makeSuperset) })
+    await waitFor(() => expect(reorderSessionExercises).toHaveBeenCalled())
+    expect(result.current.isAskingScope).toBe(false)
+  })
+
+  it('does not ask when the session write fails', async () => {
+    reorderSessionExercises.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useSessionExerciseReorder(flat), { wrapper: createWrapper() })
+
+    await act(async () => { result.current.submit(makeSuperset) })
+    await waitFor(() => expect(notificationsMock._notifierShow).toHaveBeenCalled())
+    expect(result.current.isAskingScope).toBe(false)
+  })
+
+  it('a routine write failure is a toast', async () => {
+    reorderSessionExercises.mockResolvedValueOnce(undefined)
+    applySessionSupersetChange.mockRejectedValueOnce(new Error('boom'))
+    const { result } = renderHook(() => useSessionExerciseReorder(flat), { wrapper: createWrapper() })
+
+    act(() => { result.current.submit(makeSuperset) })
+    await waitFor(() => expect(result.current.isAskingScope).toBe(true))
+    act(() => { result.current.chooseScope(true) })
+
+    await waitFor(() => expect(notificationsMock._notifierShow).toHaveBeenCalledWith(t('workout:exercise.supersetRoutineFailed'), 'error'))
   })
 })

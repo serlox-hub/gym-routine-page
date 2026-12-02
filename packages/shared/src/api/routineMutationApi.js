@@ -1,5 +1,6 @@
 import { getClient } from './_client.js'
 import { placeInSupersetForBlocks } from '../lib/routineDayLayout.js'
+import { buildRoutineSupersetSync } from '../lib/sessionSupersetSync.js'
 
 // ============================================
 // MUTATIONS
@@ -180,6 +181,41 @@ export async function setRoutineExerciseSupersetGroup({ dayId, routineExerciseId
 
   await reorderRoutineExercises(items)
   return items
+}
+
+/**
+ * Carries a superset change made during a workout over to the routine day (`buildRoutineSupersetSync`),
+ * in one `reorderRoutineExercises` write. The day is read from the DB, not from a cache: the
+ * routine may have changed since the session started.
+ *
+ * @param {{ runs: number[][], leavers: number[] }} routineChange - Routine exercise ids (`mapSupersetChangeToRoutine`)
+ * @returns {Promise<{ dayId: number }>}
+ * @throws if an exercise of the change is no longer in the routine day
+ */
+export async function applySessionSupersetChange(routineChange) {
+  const firstId = routineChange?.runs?.[0]?.[0] ?? routineChange?.leavers?.[0]
+  if (firstId == null) throw new Error('Empty superset change')
+
+  const { data: anchor, error: anchorError } = await getClient()
+    .from('routine_exercises')
+    .select('routine_day_id')
+    .eq('id', firstId)
+    .single()
+  if (anchorError) throw anchorError
+
+  const dayId = anchor.routine_day_id
+  const { data, error } = await getClient()
+    .from('routine_exercises')
+    .select('id, sort_order, superset_group, is_warmup')
+    .eq('routine_day_id', dayId)
+    .order('sort_order')
+  if (error) throw error
+
+  const items = buildRoutineSupersetSync(data || [], routineChange)
+  if (!items) throw new Error('The superset change does not fit the routine day')
+
+  await reorderRoutineExercises(items)
+  return { dayId }
 }
 
 export async function addExerciseToDay({ dayId, exerciseId, series, target_field, reps, level, rir, rest_seconds, notes, esCalentamiento = false, superset_group }) {

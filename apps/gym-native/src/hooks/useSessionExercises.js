@@ -5,5 +5,5 @@ export {
   useUpdateSessionExerciseFields,
   useReplaceSessionExercise,
   useRemoveSessionExercise,
-  useReorderSessionExercises,
+  useSessionExerciseReorder,
 } from '@gym/shared'

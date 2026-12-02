@@ -3,7 +3,7 @@ import WorkoutExerciseCard from './WorkoutExerciseCard.jsx'
 import { ExerciseRowList, SupersetHeaderRow } from '../ui/index.js'
 import { colors } from '../../lib/styles.js'
 import { getMuscleGroupBorderStyle } from '../../lib/muscleGroupStyles.js'
-import { countExercisesInBlock, formatSupersetLabel, getBlockUnits, translateBlockName } from '@gym/shared'
+import { countExercisesInBlock, createSuperset, formatSupersetLabel, getBlockUnits, getExerciseName, getSupersetPartnerIds, translateBlockName } from '@gym/shared'
 
 const purpleBorder = `1px solid ${colors.purple}`
 const FOOTER_HEIGHT = 8
@@ -29,7 +29,7 @@ function getSliceStyle(row) {
   return { backgroundColor: colors.bgSecondary, borderLeft: purpleBorder, borderRight: purpleBorder }
 }
 
-function BlockExerciseList({ exercisesByBlock, flatExercises = [], onCompleteSet, onUncompleteSet, onReplace, onReorderBlock, isReordering = false, existingSupersets = [] }) {
+function BlockExerciseList({ exercisesByBlock, flatExercises = [], onCompleteSet, onUncompleteSet, onReplace, onReorderBlock, isReordering = false, existingSupersets = [], newSupersetGroup = null }) {
   // Los ejercicios de cada bloque, en orden: es lo que consume `ExerciseRowList`.
   const exercisesByWarmup = useMemo(() => ({
     true: flatExercises.filter(e => e.isWarmup),
@@ -47,6 +47,16 @@ function BlockExerciseList({ exercisesByBlock, flatExercises = [], onCompleteSet
       lastMemberIds: new Set(runs.map(unit => unit.ids[unit.ids.length - 1])),
     }
   }, [exercisesByWarmup])
+
+  // A new superset is made only in the main block, as in the routine's form.
+  const getSupersetPartners = (exerciseId) => {
+    const ids = getSupersetPartnerIds(exercisesByWarmup.false, exerciseId)
+    return ids.map(id => ({ id, label: getExerciseName(exerciseById.get(id)?.exercise) }))
+  }
+  const handleMakeSuperset = (exerciseId, partnerId) => {
+    const items = createSuperset(exercisesByWarmup.false, exerciseId, partnerId, newSupersetGroup)
+    if (items) onReorderBlock(false, items)
+  }
 
   return (
     <>
@@ -101,6 +111,8 @@ function BlockExerciseList({ exercisesByBlock, flatExercises = [], onCompleteSet
                     dragHandleProps={dragHandleProps}
                     isDragging={isDragging}
                     existingSupersets={existingSupersets}
+                    supersetPartners={block.isWarmup ? [] : getSupersetPartners(exerciseId)}
+                    onMakeSuperset={(partnerId) => handleMakeSuperset(exerciseId, partnerId)}
                   />
                 )
                 if (!isMember) return card

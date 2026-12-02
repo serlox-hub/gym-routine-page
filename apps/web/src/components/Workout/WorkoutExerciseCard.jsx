@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Info, Trash2, ArrowUpDown, Repeat2, Pencil, Link2Off } from 'lucide-react'
+import { Info, Trash2, ArrowUpDown, Repeat2, Pencil, Link2, Link2Off } from 'lucide-react'
 import { Card, ConfirmModal } from '../ui/index.js'
 import { colors } from '../../lib/styles.js'
 import ExerciseHistoryModal from './ExerciseHistoryModal.jsx'
@@ -16,7 +16,7 @@ import { useUserExerciseOverride } from '../../hooks/useExercises.js'
 import { getExerciseName, usePreference, useResolvedWeightUnit, hasExerciseNotes, useExpandedExercise, useLazyMountToggle, useResolvedDistanceUnit, resolveTrackedFields, canApplyToRoutine, useExerciseSyncStatus } from '@gym/shared'
 import { getMuscleGroupBorderStyle } from '../../lib/muscleGroupStyles.js'
 
-function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, onReplace, isSuperset = false, reorder, isReordering = false, onRemoveFromSuperset, dragHandleProps = null, isDragging = false, existingSupersets = [] }) {
+function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, onReplace, isSuperset = false, reorder, isReordering = false, onRemoveFromSuperset, dragHandleProps = null, isDragging = false, existingSupersets = [], supersetPartners = [], onMakeSuperset }) {
   const { t } = useTranslation()
   const { id, sessionExerciseId, exercise, series, reps, target_field, level, rir, notes, rest_seconds } = sessionExercise
   const [showHistory, setShowHistory] = useState(false)
@@ -111,6 +111,12 @@ function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, 
       })),
     },
     onRemoveFromSuperset && { label: t('routine:superset.removeFrom'), icon: Link2Off, onClick: onRemoveFromSuperset, disabled: isReordering },
+    onMakeSuperset && supersetPartners.length > 0 && {
+      icon: Link2, label: t('workout:exercise.makeSupersetWith'), disabled: isReordering,
+      children: supersetPartners.map(partner => ({
+        label: partner.label, onClick: () => onMakeSuperset(partner.id), disabled: isReordering,
+      })),
+    },
     { label: t('workout:exercise.removeFromSession'), icon: Trash2, onClick: openRemoveConfirm, danger: true },
   ]
 
