@@ -8,7 +8,7 @@ export {
   useUpdateSessionExerciseFields,
   useReplaceSessionExercise,
   useRemoveSessionExercise,
-  useReorderSessionExercises,
+  useSessionExerciseReorder,
   // Auth
   useAuth,
   useUserId,

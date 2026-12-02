@@ -215,3 +215,32 @@ describe('WorkoutExerciseCard — remove from session', () => {
     expect(isModalOpen()).toBe(true)
   })
 })
+
+describe('WorkoutExerciseCard — hacer superset', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    removeMutation.current = { mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }
+  })
+
+  function openMenu() {
+    fireEvent.click(document.querySelector('svg.lucide-ellipsis-vertical').closest('button'))
+  }
+
+  it('ofrece los compañeros y llama a onMakeSuperset con el elegido', () => {
+    const onMakeSuperset = vi.fn()
+    renderCard({}, { supersetPartners: [{ id: 2, label: 'Remo' }, { id: 3, label: 'Fondos' }], onMakeSuperset })
+
+    openMenu()
+    fireEvent.click(screen.getByText('Hacer superset con…'))
+    fireEvent.click(screen.getByText('Fondos'))
+
+    expect(onMakeSuperset).toHaveBeenCalledWith(3)
+  })
+
+  it('sin compañeros no aparece la opción', () => {
+    renderCard({}, { supersetPartners: [], onMakeSuperset: vi.fn() })
+
+    openMenu()
+    expect(screen.queryByText('Hacer superset con…')).not.toBeInTheDocument()
+  })
+})

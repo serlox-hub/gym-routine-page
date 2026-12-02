@@ -12,7 +12,7 @@ import {
   useSessionExercises,
   useAddSessionExerciseFlow,
   useReplaceSessionExercise,
-  useReorderSessionExercises,
+  useSessionExerciseReorder,
   useWakeLock,
 } from '../../hooks/useWorkout.js'
 import { Plus, ArrowRightLeft, X, Flag, ChevronDown } from 'lucide-react'
@@ -27,7 +27,7 @@ import GymSelector from './GymSelector.jsx'
 import { AddExerciseModal } from '../Routine/index.js'
 import WeightConverterModal from './WeightConverterModal.jsx'
 import useWorkoutStore from '../../stores/workoutStore.js'
-import { calculateExerciseLevelProgress, getExerciseName, getExistingSupersetIds, mergeBlockOrder, transformSessionExercises, useSessionPRDetection, useSessionTimer, ExpandedExerciseProvider, buildWorkoutSummaryFromEndSession, useLastSetAt, usePreference, useUserExerciseDistanceUnits, useSessionWeightUnitByExercise, useSelectedGym, useChangeSessionGym, getGymDisplayName, describeEndSessionError } from '@gym/shared'
+import { calculateExerciseLevelProgress, getExerciseName, getExistingSupersetIds, getNextSupersetId, mergeBlockOrder, transformSessionExercises, useSessionPRDetection, useSessionTimer, ExpandedExerciseProvider, buildWorkoutSummaryFromEndSession, useLastSetAt, usePreference, useUserExerciseDistanceUnits, useSessionWeightUnitByExercise, useSelectedGym, useChangeSessionGym, getGymDisplayName, describeEndSessionError } from '@gym/shared'
 
 function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
   const navigate = useNavigate()
@@ -65,7 +65,6 @@ function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
   const addFlow = useAddSessionExerciseFlow()
   const addFailedMessage = addFlow.isFailed ? t('workout:exercise.addFailed') : null
   const replaceSessionExerciseMutation = useReplaceSessionExercise()
-  const reorderSessionExercisesMutation = useReorderSessionExercises()
 
   const { exercisesByBlock, flatExercises } = useMemo(
     () => transformSessionExercises(sessionExercises),
@@ -76,6 +75,7 @@ function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
     () => getExistingSupersetIds(sessionExercises || []),
     [sessionExercises]
   )
+  const reorderFlow = useSessionExerciseReorder(flatExercises)
 
   const progress = useMemo(
     () => calculateExerciseLevelProgress(flatExercises, completedSets, exerciseSetCounts),
@@ -167,7 +167,7 @@ function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
   const currentGymName = currentGym ? getGymDisplayName(currentGym, t('common:gym.defaultName')) : null
 
   const handleReorderBlock = (isWarmup, blockItems) => {
-    reorderSessionExercisesMutation.mutate(mergeBlockOrder(flatExercises, isWarmup, blockItems))
+    reorderFlow.submit(mergeBlockOrder(flatExercises, isWarmup, blockItems))
   }
 
   const hasExercises = flatExercises.length > 0
@@ -233,8 +233,9 @@ function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
             onReplace={handleReplaceExercise}
             flatExercises={flatExercises}
             onReorderBlock={handleReorderBlock}
-            isReordering={reorderSessionExercisesMutation.isPending}
+            isReordering={reorderFlow.isPending}
             existingSupersets={existingSupersets}
+            newSupersetGroup={getNextSupersetId(existingSupersets)}
           />
         )}
       </main>
@@ -301,6 +302,18 @@ function WorkoutSessionLayout({ title, fallbackRoute = '/' }) {
         saveStatus
         error={addFailedMessage}
         dismissibleWhileLoading
+      />
+
+      <ConfirmModal
+        isOpen={reorderFlow.isAskingScope}
+        title={t('workout:exercise.supersetScopeTitle')}
+        message={t('workout:exercise.supersetScopeMessage')}
+        cancelText={t('workout:exercise.supersetOnlyToday')}
+        confirmText={t('workout:exercise.supersetAlsoRoutine')}
+        variant="primary"
+        onCancel={() => reorderFlow.chooseScope(false)}
+        onConfirm={() => reorderFlow.chooseScope(true)}
+        onDismiss={reorderFlow.dismissScope}
       />
 
       <EndSessionModal

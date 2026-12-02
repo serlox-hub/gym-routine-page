@@ -1,7 +1,7 @@
 import { memo, useState, useEffect, useRef, useMemo } from 'react'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Info, Trash2, ArrowUpDown, Repeat2, Pencil, Link2Off } from 'lucide-react-native'
+import { Info, Trash2, ArrowUpDown, Repeat2, Pencil, Link2, Link2Off } from 'lucide-react-native'
 import { Card, ConfirmModal, ReorderModal } from '../ui'
 import ExerciseHistoryModal from './ExerciseHistoryModal'
 import { ExercisePickerModal } from '../Routine'
@@ -9,6 +9,7 @@ import ExerciseCardHeader from './ExerciseCardHeader'
 import ExerciseCardNotes from './ExerciseCardNotes'
 import NotesToggleBar from './NotesToggleBar'
 import EditSessionExerciseModal from './EditSessionExerciseModal'
+import SupersetPartnerSheet from './SupersetPartnerSheet'
 import SetsList from './SetsList'
 import useWorkoutStore from '../../stores/workoutStore'
 import { usePreviousWorkout, useUpdateSessionExerciseFields, useRemoveSessionExercise } from '../../hooks/useWorkout'
@@ -17,7 +18,7 @@ import { getHaptics, getExerciseName, usePreference, useResolvedWeightUnit, hasE
 import { getMuscleGroupBorderStyle } from '../../lib/muscleGroupStyles'
 import { colors } from '../../lib/styles'
 
-function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, onReplace, isSuperset = false, reorder, isReordering = false, onRemoveFromSuperset, dragHandleProps = null, isDragging = false, existingSupersets = [] }) {
+function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, onReplace, isSuperset = false, reorder, isReordering = false, onRemoveFromSuperset, dragHandleProps = null, isDragging = false, existingSupersets = [], supersetPartners = [], onMakeSuperset }) {
   const { t } = useTranslation()
   const { id, sessionExerciseId, exercise, series, reps, target_field, level, rir, notes, rest_seconds } = sessionExercise
   const [showHistory, setShowHistory] = useState(false)
@@ -26,6 +27,7 @@ function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, 
   // Ejercicio elegido para sustituir, a la espera de "solo hoy" / "también en la rutina".
   const [pendingReplacement, setPendingReplacement] = useState(null)
   const [showReorder, setShowReorder] = useState(false)
+  const [showSupersetPartners, setShowSupersetPartners] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
 
   const updateFieldsMutation = useUpdateSessionExerciseFields()
@@ -112,6 +114,7 @@ function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, 
     // una superserie. Ver `ExerciseRowList`.
     reorder && reorder.labels.length > 1 && { label: t('routine:reorder'), icon: ArrowUpDown, onPress: () => setShowReorder(true), disabled: isReordering },
     onRemoveFromSuperset && { label: t('routine:superset.removeFrom'), icon: Link2Off, onPress: onRemoveFromSuperset, disabled: isReordering },
+    onMakeSuperset && supersetPartners.length > 0 && { label: t('workout:exercise.makeSupersetWith'), icon: Link2, onPress: () => setShowSupersetPartners(true), disabled: isReordering },
     { label: t('workout:exercise.removeFromSession'), icon: Trash2, onPress: openRemoveConfirm, danger: true },
   ].filter(Boolean)
 
@@ -158,6 +161,7 @@ function WorkoutExerciseCard({ sessionExercise, onCompleteSet, onUncompleteSet, 
       <ExercisePickerModal isOpen={showReplace} onClose={() => setShowReplace(false)} title={t('routine:exercise.replace')} subtitle={`${t('routine:exercise.replacing')}: ${getExerciseName(exercise)}`} initialMuscleGroup={exercise.muscle_group?.id} onSelect={handlePickReplacement} />
       <ConfirmModal isOpen={!!pendingReplacement} title={t('workout:exercise.replaceScopeTitle')} message={t('workout:exercise.replaceScopeMessage', { name: getExerciseName(exercise) })} cancelText={t('workout:exercise.replaceOnlyToday')} confirmText={t('workout:exercise.replaceAlsoRoutine')} variant="primary" onCancel={() => confirmReplacement(false)} onConfirm={() => confirmReplacement(true)} onDismiss={() => setPendingReplacement(null)} />
       {showReorder && <ReorderModal visible onClose={() => setShowReorder(false)} totalItems={reorder.labels.length} currentIndex={reorder.index} positionLabels={reorder.labels} onSelect={(i) => { reorder.onReorderTo(i); setShowReorder(false) }} />}
+      {showSupersetPartners && <SupersetPartnerSheet visible onClose={() => setShowSupersetPartners(false)} partners={supersetPartners} onSelect={(partnerId) => { onMakeSuperset(partnerId); setShowSupersetPartners(false) }} />}
       <EditSessionExerciseModal isOpen={showEdit} onClose={() => setShowEdit(false)} onSave={handleSaveEdit} sessionExercise={sessionExercise} existingSupersets={existingSupersets} />
     </>
   )

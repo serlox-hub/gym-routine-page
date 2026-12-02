@@ -782,3 +782,57 @@ export function applyRowDrop(exercises, rows, activeRowId, index) {
   if (move.exerciseId != null) return idsToOrderItems(moveExercise(exercises, move.exerciseId, move.targetIndex))
   return idsToOrderItems(moveSuperset(exercises, move.group, move.targetUnitIndex, move.firstMemberId))
 }
+
+/**
+ * Exercises an individual can make a NEW superset with: the other individuals of its block. A
+ * member of a superset gets none (it leaves first, or joins another run by dragging), and neither
+ * does an exercise alone in its block.
+ *
+ * @param {Array} exercises - One block's exercises
+ * @param {number} exerciseId
+ * @returns {number[]} Ids in block order
+ */
+export function getSupersetPartnerIds(exercises, exerciseId) {
+  'worklet'
+  const units = getBlockUnits(exercises)
+  const ownIndex = findUnitIndex(units, exerciseId)
+  if (ownIndex === -1 || units[ownIndex].kind !== 'single') return []
+  const ids = []
+  for (let i = 0; i < units.length; i++) {
+    if (i !== ownIndex && units[i].kind === 'single') ids.push(units[i].ids[0])
+  }
+  return ids
+}
+
+/**
+ * Makes a NEW superset out of two individuals of the same block: the partner moves right after
+ * the exercise and both take `group`, in one result (the same rule as `placeInSuperset`: a group
+ * written without placing the rows would render as two purple cards).
+ *
+ * @param {Array} exercises - One block's exercises
+ * @param {number} exerciseId - The one whose menu started it: it stays where it is
+ * @param {number} partnerId - It moves right after `exerciseId`
+ * @param {number} group - A group nobody in the list uses yet (`getNextSupersetId`)
+ * @returns {Array<{ id: number, supersetGroup?: number|null }>|null} The whole block in its new
+ *   order, or null if either is not an individual of the block
+ */
+export function createSuperset(exercises, exerciseId, partnerId, group) {
+  'worklet'
+  if (group == null || exerciseId === partnerId) return null
+  const units = getBlockUnits(exercises)
+  const ownIndex = findUnitIndex(units, exerciseId)
+  const partnerIndex = findUnitIndex(units, partnerId)
+  if (ownIndex === -1 || partnerIndex === -1) return null
+  if (units[ownIndex].kind !== 'single' || units[partnerIndex].kind !== 'single') return null
+
+  const ids = flattenUnits(units)
+  const rest = removeAt(ids, ids.indexOf(partnerId))
+  rest.splice(rest.indexOf(exerciseId) + 1, 0, partnerId)
+
+  const items = []
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === exerciseId || rest[i] === partnerId) items.push({ id: rest[i], supersetGroup: group })
+    else items.push({ id: rest[i] })
+  }
+  return items
+}

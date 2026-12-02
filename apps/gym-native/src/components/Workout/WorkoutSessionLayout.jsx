@@ -7,7 +7,7 @@ import { Plus, ArrowRightLeft, X, Flag, ChevronDown } from 'lucide-react-native'
 import {
   useCompleteSet, useUncompleteSet, useEndSession, useAbandonSessionFlow,
   useSessionExercises, useAddSessionExerciseFlow,
-  useReplaceSessionExercise, useReorderSessionExercises, useWakeLock,
+  useReplaceSessionExercise, useSessionExerciseReorder, useWakeLock,
 } from '../../hooks/useWorkout'
 import { LoadingSpinner, Button, ConfirmModal, PageHeader } from '../ui'
 import RestTimer from './RestTimer'
@@ -21,7 +21,7 @@ import { AddExerciseModal } from '../Routine'
 import WeightConverterModal from './WeightConverterModal'
 import PRNotification from './PRNotification'
 import useWorkoutStore from '../../stores/workoutStore'
-import { calculateExerciseLevelProgress, getExerciseName, getExistingSupersetIds, mergeBlockOrder, transformSessionExercises, useSessionPRDetection, useSessionTimer, ExpandedExerciseProvider, buildWorkoutSummaryFromEndSession, useLastSetAt, useUserExerciseDistanceUnits, useSessionWeightUnitByExercise, useSelectedGym, useChangeSessionGym, getGymDisplayName, describeEndSessionError } from '@gym/shared'
+import { calculateExerciseLevelProgress, getExerciseName, getExistingSupersetIds, getNextSupersetId, mergeBlockOrder, transformSessionExercises, useSessionPRDetection, useSessionTimer, ExpandedExerciseProvider, buildWorkoutSummaryFromEndSession, useLastSetAt, useUserExerciseDistanceUnits, useSessionWeightUnitByExercise, useSelectedGym, useChangeSessionGym, getGymDisplayName, describeEndSessionError } from '@gym/shared'
 import { usePreference } from '../../hooks/usePreferences'
 import { PRProvider } from './PRContext'
 import { useStableHandlers } from '../../hooks/useStableHandlers'
@@ -79,7 +79,6 @@ export default function WorkoutSessionLayout({ title }) {
   const addFlow = useAddSessionExerciseFlow()
   const addFailedMessage = addFlow.isFailed ? t('workout:exercise.addFailed') : null
   const replaceSessionExerciseMutation = useReplaceSessionExercise()
-  const reorderSessionExercisesMutation = useReorderSessionExercises()
 
   const { exercisesByBlock, flatExercises } = useMemo(
     () => transformSessionExercises(sessionExercises),
@@ -90,6 +89,7 @@ export default function WorkoutSessionLayout({ title }) {
     () => getExistingSupersetIds(sessionExercises || []),
     [sessionExercises],
   )
+  const reorderFlow = useSessionExerciseReorder(flatExercises)
 
   const progress = useMemo(
     () => calculateExerciseLevelProgress(flatExercises, completedSets, exerciseSetCounts),
@@ -123,7 +123,7 @@ export default function WorkoutSessionLayout({ title }) {
       replaceSessionExerciseMutation.mutate({ sessionExerciseId, newExercise, applyToRoutine })
     },
     onReorderBlock: (isWarmup, blockItems) => {
-      reorderSessionExercisesMutation.mutate(mergeBlockOrder(flatExercises, isWarmup, blockItems))
+      reorderFlow.submit(mergeBlockOrder(flatExercises, isWarmup, blockItems))
     },
   })
 
@@ -241,8 +241,9 @@ export default function WorkoutSessionLayout({ title }) {
                 flatExercises={flatExercises}
                 onReorderBlock={handlers.onReorderBlock}
                 scrollRef={scrollRef}
-                isReordering={reorderSessionExercisesMutation.isPending}
+                isReordering={reorderFlow.isPending}
                 existingSupersets={existingSupersets}
+                newSupersetGroup={getNextSupersetId(existingSupersets)}
               />
               <Pressable onPress={addFlow.openModal}
                 style={{
@@ -304,6 +305,18 @@ export default function WorkoutSessionLayout({ title }) {
         saveStatus
         error={addFailedMessage}
         dismissibleWhileLoading
+      />
+
+      <ConfirmModal
+        isOpen={reorderFlow.isAskingScope}
+        title={t('workout:exercise.supersetScopeTitle')}
+        message={t('workout:exercise.supersetScopeMessage')}
+        cancelText={t('workout:exercise.supersetOnlyToday')}
+        confirmText={t('workout:exercise.supersetAlsoRoutine')}
+        variant="primary"
+        onCancel={() => reorderFlow.chooseScope(false)}
+        onConfirm={() => reorderFlow.chooseScope(true)}
+        onDismiss={reorderFlow.dismissScope}
       />
 
       <EndSessionModal

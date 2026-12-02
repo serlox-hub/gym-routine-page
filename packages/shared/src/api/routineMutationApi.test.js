@@ -23,6 +23,7 @@ import {
   duplicateRoutineDay,
   createRoutineDayWithExercises,
   moveRoutineExerciseToDay,
+  applySessionSupersetChange,
 } from './routineMutationApi.js'
 
 beforeEach(() => {
@@ -721,5 +722,62 @@ describe('moveRoutineExerciseToDay', () => {
       routineExercise: { id: 40 },
       targetDayId: 11,
     })).rejects.toThrow('move failed')
+  })
+})
+
+// ============================================
+// applySessionSupersetChange (composed)
+// ============================================
+
+describe('applySessionSupersetChange', () => {
+  const dayRows = [
+    { id: 20, sort_order: 1, superset_group: null, is_warmup: false },
+    { id: 21, sort_order: 2, superset_group: null, is_warmup: false },
+    { id: 22, sort_order: 3, superset_group: null, is_warmup: false },
+  ]
+
+  function mockClient(anchorResponse, dayResponse) {
+    const anchorQuery = makeQueryMock(anchorResponse)
+    const dayQuery = makeQueryMock(dayResponse)
+    const clientMock = {
+      from: vi.fn().mockReturnValueOnce(anchorQuery).mockReturnValueOnce(dayQuery),
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+    }
+    getClient.mockReturnValue(clientMock)
+    return { anchorQuery, dayQuery, clientMock }
+  }
+
+  it('reads the day of the first exercise and writes the whole day', async () => {
+    const { anchorQuery, dayQuery, clientMock } = mockClient({ data: { routine_day_id: 7 }, error: null }, { data: dayRows, error: null })
+    const result = await applySessionSupersetChange({ runs: [[20, 22]], leavers: [] })
+
+    expect(result).toEqual({ dayId: 7 })
+    expect(anchorQuery.eq).toHaveBeenCalledWith('id', 20)
+    expect(dayQuery.eq).toHaveBeenCalledWith('routine_day_id', 7)
+    expect(clientMock.rpc).toHaveBeenCalledWith('reorder_routine_exercises', {
+      exercise_orders: [
+        { id: 20, sort_order: 1, superset_group: 1 },
+        { id: 22, sort_order: 2, superset_group: 1 },
+        { id: 21, sort_order: 3 },
+      ],
+    })
+  })
+
+  it('uses a leaver to find the day when there is no run', async () => {
+    const { anchorQuery } = mockClient({ data: { routine_day_id: 7 }, error: null }, { data: dayRows, error: null })
+    await applySessionSupersetChange({ runs: [], leavers: [21] })
+    expect(anchorQuery.eq).toHaveBeenCalledWith('id', 21)
+  })
+
+  it('throws without writing when an exercise is no longer in the day', async () => {
+    const { clientMock } = mockClient({ data: { routine_day_id: 7 }, error: null }, { data: dayRows, error: null })
+    await expect(applySessionSupersetChange({ runs: [[20, 99]], leavers: [] })).rejects.toThrow()
+    expect(clientMock.rpc).not.toHaveBeenCalled()
+  })
+
+  it('throws on a read error or an empty change', async () => {
+    mockClient({ data: null, error: new Error('anchor failed') }, { data: dayRows, error: null })
+    await expect(applySessionSupersetChange({ runs: [[20, 21]], leavers: [] })).rejects.toThrow('anchor failed')
+    await expect(applySessionSupersetChange({ runs: [], leavers: [] })).rejects.toThrow()
   })
 })
