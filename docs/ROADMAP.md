@@ -4,6 +4,8 @@ Estrategia: posicionarse como **la mejor app de gym en español** con **periodiz
 
 Modelo de monetización: **Freemium generoso** con Pro a $5-8/mes o $30-50/año.
 
+Competencia: openGym ya ofrece gratis la periodización y el modo entrenador. Ver `docs/opengym-evaluation.md` (2026-12-04).
+
 ---
 
 ## Fase 1 — Retención y engagement
